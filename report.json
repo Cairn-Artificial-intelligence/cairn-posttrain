@@ -1,0 +1,89 @@
+{
+  "schema_version": "1.0",
+  "report_id": "CAIRN-TR-2026-02",
+  "status": "in_progress",
+  "updated_date": "2026-12-19",
+  "organization": "Cairn Artificial Intelligence",
+  "website": "https://cairnlab.cv",
+  "repository": "https://github.com/Cairn-Artificial-intelligence/cairn-posttrain",
+  "title": "Anti-Cheat Fuzzing, Token-Entropy Diagnostics & Budget-Matched RLVR for Compact Models (1.7B-2B Class)",
+  "short_summary": "Round 1 verified on Kaggle 2xT4: Gemma 4 E2B-it achieves 83.3% full fuzz pass (0% anti-cheat gap, 680 tok) while Qwen3.5-2B achieves 55.6% pass (8.3% anti-cheat gap, 273 tok, 2.04 pass/1k tok); both collapse to 0% under thinking@1024 due to mid-thought truncation. Round 2 (LFM3-1.7B + 3-Arm RLVR) staged and ready.",
+  "hardware": "Kaggle GPU T4 x2 (32 GB VRAM, Turing sm_75)",
+  "benchmark_suite": {
+    "total_tasks": 18,
+    "breakdown": {"easy": 6, "medium": 6, "hard": 6},
+    "fuzz_seed": 1337
+  },
+  "assets": [
+    {
+      "id": "round1_diagnostics",
+      "title": "Kaggle 2xT4 Round 1 — Pareto Front, Anti-Cheat Gap, Entropy Trajectory & Failure Taxonomy",
+      "path": "assets/kaggle_baseline_round1_overthinking_trap.png"
+    }
+  ],
+  "round1_verified_results": [
+    {
+      "model_name": "google/gemma-4-E2B-it",
+      "mode": "non_thinking",
+      "max_new_tokens": 1024,
+      "pass_at_1": 0.8333,
+      "passed_count": 15,
+      "total_tasks": 18,
+      "public_pass_rate": 0.8333,
+      "anti_cheat_gap": 0.0,
+      "loop_rate": 0.1111,
+      "mean_tokens": 679.6,
+      "pass_per_1k_tokens": 1.23,
+      "mean_entropy": 0.152,
+      "wall_time_s": 1076.6
+    },
+    {
+      "model_name": "Qwen/Qwen3.5-2B",
+      "mode": "non_thinking",
+      "max_new_tokens": 1024,
+      "pass_at_1": 0.5556,
+      "passed_count": 10,
+      "total_tasks": 18,
+      "public_pass_rate": 0.6389,
+      "anti_cheat_gap": 0.0833,
+      "loop_rate": 0.0556,
+      "mean_tokens": 272.8,
+      "pass_per_1k_tokens": 2.04,
+      "mean_entropy": 0.369,
+      "wall_time_s": 453.4
+    },
+    {
+      "model_name": "google/gemma-4-E2B-it",
+      "mode": "thinking",
+      "max_new_tokens": 1024,
+      "pass_at_1": 0.0,
+      "passed_count": 0,
+      "total_tasks": 18,
+      "public_pass_rate": 0.0,
+      "anti_cheat_gap": 0.0,
+      "loop_rate": 0.0556,
+      "mean_tokens": 1024.0,
+      "pass_per_1k_tokens": 0.0,
+      "note": "All 18/18 tasks truncated mid-thought before closing <channel|>"
+    },
+    {
+      "model_name": "Qwen/Qwen3.5-2B",
+      "mode": "thinking",
+      "max_new_tokens": 1024,
+      "pass_at_1": 0.0,
+      "passed_count": 0,
+      "total_tasks": 18,
+      "public_pass_rate": 0.0,
+      "anti_cheat_gap": 0.0,
+      "loop_rate": 0.0556,
+      "mean_tokens": 1024.0,
+      "pass_per_1k_tokens": 0.0,
+      "note": "All 18/18 tasks truncated mid-thought before closing </think>"
+    }
+  ],
+  "pending_stages": [
+    "Stage 1-4: 3-Way Staged Eval (LFM3-1.7B + Qwen3.5-2B + Gemma 4 E2B-it with thinking@2048)",
+    "Stage 5-7: Equal-Budget (G=4) 3-Arm RLVR Ablation (Vanilla GRPO vs Dr.GRPO+DAPO+80/20 vs SAPO+Tree-GRPO)",
+    "Stage 8: Post-RLVR Held-Out Generalization Eval across all 18 tasks (fuzz_seed=2027)"
+  ]
+}
