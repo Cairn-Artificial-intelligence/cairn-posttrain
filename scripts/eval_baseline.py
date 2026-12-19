@@ -354,6 +354,8 @@ def run_hf_eval(
     thinking_max_new_tokens: int = 2048,
     temperature: float = 0.6,
     top_p: float = 0.95,
+    repetition_penalty: float = 1.0,
+    disable_cache: bool = False,
     load_in_4bit: bool = False,
     adapter_path: str | None = None,
     model_alias: str | None = None,
@@ -389,6 +391,16 @@ def run_hf_eval(
         model.eval()
         device = next(model.parameters()).device
 
+        # Workaround for known LiquidAI/LFM3 conv-cache desync under transformers 5.x
+        is_lfm3 = "lfm3" in model_name.lower()
+        effective_use_cache = not (disable_cache or is_lfm3)
+        if is_lfm3 and not disable_cache:
+            print(
+                "[WARN] Detected LFM3 under transformers 5.x: forcing use_cache=False "
+                "to prevent hybrid conv-cache loop collapse.",
+                flush=True,
+            )
+
         for mode in modes:
             run_id = f"{display_name.split('/')[-1]}_{mode}"
             mode_max_toks = thinking_max_new_tokens if mode == "thinking" else max_new_tokens
@@ -413,7 +425,10 @@ def run_hf_eval(
                         "eos_token_id": tokenizer.eos_token_id,
                         "return_dict_in_generate": True,
                         "do_sample": temperature > 0.0,
+                        "use_cache": effective_use_cache,
                     }
+                    if repetition_penalty != 1.0:
+                        gen_kwargs["repetition_penalty"] = repetition_penalty
                     if temperature > 0.0:
                         gen_kwargs["temperature"] = temperature
                         gen_kwargs["top_p"] = top_p
@@ -531,6 +546,8 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--thinking-max-new-tokens", type=int, default=2048)
     parser.add_argument("--temperature", type=float, default=0.6)
     parser.add_argument("--top-p", type=float, default=0.95)
+    parser.add_argument("--repetition-penalty", type=float, default=1.0)
+    parser.add_argument("--disable-cache", action="store_true", help="Force use_cache=False during generate")
     parser.add_argument("--load-in-4bit", action="store_true")
     parser.add_argument("--adapter-path", type=str, default=None, help="Optional PEFT/LoRA adapter directory")
     parser.add_argument("--model-alias", type=str, default=None, help="Display name for single-model/adapter eval")
@@ -559,6 +576,8 @@ def main() -> None:
             thinking_max_new_tokens=args.thinking_max_new_tokens,
             temperature=args.temperature,
             top_p=args.top_p,
+            repetition_penalty=args.repetition_penalty,
+            disable_cache=args.disable_cache,
             load_in_4bit=args.load_in_4bit,
             adapter_path=args.adapter_path,
             model_alias=args.model_alias,
