@@ -19,18 +19,20 @@
 
 ![Kaggle 2xT4 Baseline Round 1 — Overthinking Cliff & Entropy Separation](assets/kaggle_baseline_round1_overthinking_trap.png)
 
-| Model (Round 1, `max_new_tokens = 1024`) | Mode | Full Fuzz Pass@1 | Public Pass | Anti-Cheat Gap | Loop% | Avg Tokens | Pass / 1k Tok | Mean $H_t$ | Status |
-|---|---|---:|---:|---:|---:|---:|---:|---:|---|
-| `google/gemma-4-E2B-it` | `non_thinking` | **83.3%** (`15/18`) | 83.3% | **0.0%** | 11.1% | 679.6 | 1.23 | 0.152 | Verified |
-| `Qwen/Qwen3.5-2B` | `non_thinking` | **55.6%** (`10/18`) | 63.9% | **8.3%** | 5.6% | **272.8** | **2.04** | 0.369 | Verified |
-| `google/gemma-4-E2B-it` | `thinking @ 1024` | `0.0%` (`0/18`) | 0.0% | 0.0% | 5.6% | 1024.0 | 0.00 | — | Truncated mid-thought |
-| `Qwen/Qwen3.5-2B` | `thinking @ 1024` | `0.0%` (`0/18`) | 0.0% | 0.0% | 5.6% | 1024.0 | 0.00 | — | Truncated mid-thought |
-| `LiquidAI/LFM3-1.7B` | `non_thinking` / `thinking @ 2048` | *Running in Staged Suite* | — | — | — | — | — | — | Pending Stage 1 |
+| Model (`Kaggle 2×T4`, `seed = 1337`) | Mode | Full Fuzz Pass@1 | Public Pass | Anti-Cheat Gap | Loop% | Avg Tokens | Pass / 1k Tok | Mean $H_t$ | P80 $H_t$ |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| `google/gemma-4-E2B-it` | `non_thinking @ 1024` | **83.3%** (`15/18`) | 83.3% | **0.0%** | 11.1% | 679.6 | 1.23 | 0.152 | — |
+| `Qwen/Qwen3.5-2B` | `non_thinking @ 1024` | **55.6%** (`10/18`) | 63.9% | **8.3%** | 5.6% | **272.8** | **2.04** | 0.369 | — |
+| `LiquidAI/LFM3-1.7B` *(no-cache fix)* | `non_thinking @ 1024` | **44.4%** (`8/18`) | 44.4% | **0.0%** | **0.0%** | 964.7 | 0.46 | 0.584 | 1.150 |
+| `LiquidAI/LFM3-1.7B` *(no-cache fix)* | `thinking @ 2048` | **33.3%** (`6/18`) | 33.3% | **0.0%** | **44.4%** | 1845.0 | 0.18 | 0.629 | 1.288 |
+| `google/gemma-4-E2B-it` | `thinking @ 1024` | `0.0%` (`0/18`) | 0.0% | 0.0% | 5.6% | 1024.0 | 0.00 | — | — |
+| `Qwen/Qwen3.5-2B` | `thinking @ 1024` | `0.0%` (`0/18`) | 0.0% | 0.0% | 5.6% | 1024.0 | 0.00 | — | — |
 
-**Key empirical discovery (Round 1):**
-- **The 1024-Token Overthinking Cliff:** Both `Gemma 4 E2B-it` and `Qwen3.5-2B` hit `1024/1024` generated tokens on **all 18/18 tasks** in `thinking` mode without closing `</think>` / `<channel|>`, collapsing Pass@1 from `83.3%` / `55.6%` down to `0.0%`.
-- **Clean Entropy Separation:** Passing rollouts stay in `0.10–0.30 nats`, non-loop failures hover at `0.40–0.50 nats`, and loop collapses spike to `0.53 nats` early before crashing toward `0.31 nats`.
-- **Ideal RLVR Base:** `Qwen/Qwen3.5-2B` in `non_thinking` (`55.6%` Pass@1, `8.3%` Anti-Cheat Gap, `272.8` tokens, `2.04 pass/1k tok`) gives dense mixed `1/4–3/4` groups for budget-matched RLVR.
+**Key empirical discoveries (3-Architecture Showdown):**
+- **Monotonic Entropy–Accuracy Law Across 3 Distinct Architectures:** Mean generation entropy $H_t$ predicts full-fuzz Pass@1 monotonically across PLE-Transformer (`Gemma 4 E2B`: `0.152 nats → 83.3%`), DeltaNet-Hybrid (`Qwen3.5-2B`: `0.369 nats → 55.6%`), and Conv-Hybrid (`LFM3-1.7B`: `0.584 nats → 44.4%`).
+- **Overthinking Hurts Small Models:** Enabling `thinking @ 2048` on `LFM3-1.7B` **dropped** Pass@1 from `44.4%` to `33.3%` while spiking `Loop%` from `0.0%` to **`44.4%`** (and `thinking @ 1024` collapsed both `Gemma 4` and `Qwen3.5` to `0/18` mid-thought).
+- **80/20 Fork Tokens Confirmed Live:** Top high-entropy fork tokens in `LFM3-1.7B` are discourse/branch pivots (`'Let'` `H=1.956`, `'But'` `H=1.952`, `'we'` `H=1.920`, `'but'` `H=1.816`, `'for'` `H=1.780`).
+- **Clear RLVR Base Winner:** `Qwen/Qwen3.5-2B` (`non_thinking`) dominates Pareto efficiency (**`2.04 pass/1k tok`**, `272.8` tokens, native KV cache) with ideal `55.6%` headroom and an `8.3%` Anti-Cheat Gap to eliminate via RLVR.
 
 ---
 
