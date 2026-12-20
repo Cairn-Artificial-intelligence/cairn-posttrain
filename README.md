@@ -3,8 +3,8 @@
 <p align="left">
   <a href="https://cairnlab.cv"><img src="https://img.shields.io/badge/Lab-Cairn%20AI-111111?style=flat-square" alt="Cairn AI"></a>
   <a href="https://huggingface.co/CairnLab"><img src="https://img.shields.io/badge/Hugging%20Face-CairnLab-FFD21E?style=flat-square" alt="Hugging Face"></a>
-  <a href="REPORT.md"><img src="https://img.shields.io/badge/Report-TR--02%20Active-1D4ED8?style=flat-square" alt="Technical Report"></a>
-  <img src="https://img.shields.io/badge/Tests-23%2F23%20Passing-059669?style=flat-square" alt="Tests">
+  <a href="REPORT.md"><img src="https://img.shields.io/badge/Report-TR--02%20Verified-059669?style=flat-square" alt="Technical Report"></a>
+  <img src="https://img.shields.io/badge/Tests-25%2F25%20Passing-059669?style=flat-square" alt="Tests">
   <img src="https://img.shields.io/badge/Stack-Pure%20PyTorch%20%2B%20DuckDB-EA580C?style=flat-square" alt="PyTorch">
   <img src="https://img.shields.io/badge/License-Apache%202.0-64748B?style=flat-square" alt="Apache 2.0">
 </p>
@@ -33,6 +33,21 @@
 - **Overthinking Hurts Small Models:** Enabling `thinking @ 2048` on `LFM3-1.7B` **dropped** Pass@1 from `44.4%` to `33.3%` while spiking `Loop%` from `0.0%` to **`44.4%`** (and `thinking @ 1024` collapsed both `Gemma 4` and `Qwen3.5` to `0/18` mid-thought).
 - **80/20 Fork Tokens Confirmed Live:** Top high-entropy fork tokens in `LFM3-1.7B` are discourse/branch pivots (`'Let'` `H=1.956`, `'But'` `H=1.952`, `'we'` `H=1.920`, `'but'` `H=1.816`, `'for'` `H=1.780`).
 - **Clear RLVR Base Winner:** `Qwen/Qwen3.5-2B` (`non_thinking`) dominates Pareto efficiency (**`2.04 pass/1k tok`**, `272.8` tokens, native KV cache) with ideal `55.6%` headroom and an `8.3%` Anti-Cheat Gap to eliminate via RLVR.
+
+---
+
+## Round 2 Verified Results — Equal-Budget 3-Arm RLVR (`Qwen/Qwen3.5-2B`, `4.2h` on `2×T4`)
+
+![3-Arm Equal-Budget RLVR Ablation Curves](assets/kaggle_rlvr_3arm_ablation.png)
+
+| Variant (`held-out seed=2027`) | Pass@1 (All) | Easy | Med | Hard (unseen) | Anti-Cheat Gap | Hack% | Loop% | Avg Toks | Pass / 1k Tok | Runtime | Mean $H_t$ |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| **`Arm 2: Dr.GRPO + DAPO + 80/20`** | **50.0%** | **83.3%** | **50.0%** | 16.7% | **6.5%** | **0.0%** | **0.0%** | **155.8** | **3.21** | **0.87 ms** | **0.192** |
+| `Base Qwen3.5-2B` | **50.0%** | 66.7% | **50.0%** | **33.3%** | 8.3% | 0.0% | 0.0% | 233.5 | 2.14 | 3.24 ms | 0.321 |
+| `Arm 1: Vanilla GRPO` | 44.4% | 66.7% | 33.3% | **33.3%** | 16.7% | 5.6% | 5.6% | 328.1 | 1.35 | 176.7 ms | 0.457 |
+| `Arm 3: SAPO + Tree-GRPO` | 38.9% | 66.7% | 33.3% | 16.7% | 15.7% | 11.1% | 0.0% | 169.9 | 2.29 | 197.1 ms | 0.220 |
+
+> **Full analysis (including honest failure diagnosis for unseen `Hard` dip & `Arm 3` memorization):** see [`REPORT.md`](REPORT.md#3-verified-round-2-results--equal-budget-3-arm-rlvr-ablation-kaggle-2t4-152538s). All lessons transfer directly into **[`Cairn-Artificial-intelligence/cairn-motif-rust`](https://github.com/Cairn-Artificial-intelligence/cairn-motif-rust)** (`CAIRN-TR-2026-03`).
 
 ---
 

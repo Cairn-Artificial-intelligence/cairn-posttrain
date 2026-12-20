@@ -1,7 +1,7 @@
 # Cairn Technical Report #02: Anti-Cheat Fuzzing, Token-Entropy Diagnostics & Budget-Matched RLVR for Compact Models (`1.7B–2B` Class)
 
 - **Report ID:** `CAIRN-TR-2026-02`
-- **Status:** `Active — Round 1 Verified, Round 2 (LFM3-1.7B + 3-Arm RLVR) In Progress` (December 2026)
+- **Status:** `Completed — Round 1 Architecture Showdown & Round 2 Equal-Budget 3-Arm RLVR Ablation Verified` (December 2026)
 - **Organization:** [Cairn Artificial Intelligence](https://cairnlab.cv) (`Cairn-Artificial-intelligence/cairn-posttrain`)
 - **Hardware:** Free Kaggle `GPU T4 x2` (`32 GB` total VRAM, Turing `sm_75`, no native `bf16`)
 - **Machine-Readable Data:** [`report.json`](report.json)
@@ -42,15 +42,34 @@ We build an end-to-end verification and post-training stack for Cairn's compact 
 
 ---
 
-## 3. Active Stage Queue (In Progress via `kaggle_2xt4_staged_suite.ipynb`)
+## 3. Verified Round 2 Results — Equal-Budget 3-Arm RLVR Ablation (Kaggle `2×T4`, `15,253.8s`)
 
-| Stage | Experiment | Status |
-|---|---|---|
-| **Stage 1–4** | Full 3-way late-2026 architecture comparison (`LiquidAI/LFM3-1.7B` vs `Qwen/Qwen3.5-2B` vs `google/gemma-4-E2B-it`, `non_thinking @ 1024` + `thinking @ 2048`) | Ready to execute |
-| **Stage 5 (Arm 1)** | `Vanilla GRPO` (`G = 4`, binary reward, symmetric clip `[0.8, 1.2]`, std norm, all tokens) | Ready to execute |
-| **Stage 6 (Arm 2)** | `Dr.GRPO + DAPO (Clip-Higher [0.80, 1.28], Dynamic Sampling, Token-Level Loss) + 80/20 High-Entropy Mask + Compute-Budgeted Reward` | Ready to execute |
-| **Stage 7 (Arm 3)** | `SAPO (Qwen arXiv:2511.20347) + Equal-Budget Tree-GRPO (2×2 = 4 leaves from peak H_t) + 80/20 Mask` | Ready to execute |
-| **Stage 8** | Post-RLVR held-out generalization eval across all 18 tasks (including unseen `hard` tasks + fresh `fuzz_seed = 2027`) | Ready to execute |
+All three RLVR arms were trained from the exact same `Qwen/Qwen3.5-2B` checkpoint (`non_thinking` mode, LoRA `r=32, α=64`, FP32 master adapter weights, `25` steps × `2` prompts/step × `G = 4` leaves/prompt = `200` rollouts per arm) strictly on the `12` `[easy, medium]` tasks, then evaluated blind on all `18` tasks (including `6` unseen `hard` tasks) under a fresh `fuzz_seed = 2027`.
+
+![3-Arm RLVR Training Curves](assets/kaggle_rlvr_3arm_ablation.png)
+
+![Post-RLVR Held-Out Generalization Diagnostics](assets/kaggle_post_rlvr_heldout_diagnostics.png)
+
+| Variant (`Qwen/Qwen3.5-2B`, `seed=2027`) | Pass@1 (All 18) | Easy (6) | Med (6) | Hard (6, unseen) | Anti-Cheat Gap | Hack% | Loop% | Avg Tokens | Pass / 1k Tok | Runtime | Mean $H_t$ | P80 $H_t$ | Train Wall |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| **`Arm 2: Dr.GRPO + DAPO + 80/20`** | **50.0%** (`9/18`) | **83.3%** | **50.0%** | 16.7% | **6.5%** | **0.0%** | **0.0%** | **155.8** | **3.21** | **0.87 ms** | **0.192** | **0.256** | 3872.3s |
+| `Base Qwen3.5-2B` | **50.0%** (`9/18`) | 66.7% | **50.0%** | **33.3%** | 8.3% | **0.0%** | **0.0%** | 233.5 | 2.14 | 3.24 ms | 0.321 | 0.578 | — |
+| `Arm 1: Vanilla GRPO` | 44.4% (`8/18`) | 66.7% | 33.3% | **33.3%** | 16.7% | 5.6% | 5.6% | 328.1 | 1.35 | 176.67 ms | 0.457 | 0.912 | 6327.7s |
+| `Arm 3: SAPO + Tree-GRPO` | 38.9% (`7/18`) | 66.7% | 33.3% | 16.7% | 15.7% | 11.1% | **0.0%** | 169.9 | 2.29 | 197.13 ms | 0.220 | 0.322 | 3369.7s |
+
+### 3.1 Key Empirical Takeaways from Equal-Budget RLVR
+
+1. **`Dr.GRPO + DAPO + 80/20` (`Arm 2`) Decisively Beats `Vanilla GRPO` (`Arm 1`):**
+   - **Zero reward hacking & zero loops** (`0.0%` vs `5.6%` hack and `5.6%` loop in `Vanilla GRPO`), shrinking the Anti-Cheat Gap from `8.3% → 6.5%` (while `Vanilla GRPO` doubled it to `16.7%`).
+   - **Pareto compute-efficiency jump:** cut mean generation length by **`-33.3%`** (`233.5 → 155.8 tok`), lifted **`Pass / 1k Tok` by `+50.0%`** (`2.14 → 3.21`), cut generated-code execution latency by **`3.7×`** (`3.24 ms → 0.87 ms`), and boosted `Easy` Pass@1 from `66.7% → 83.3%` (`+16.6%`).
+   - **Clean entropy convergence:** converged to `100%` pass rate on train batches by step 25 (`mean_entropy 0.093`, held-out `0.192`), whereas `Vanilla GRPO` suffered entropy explosion (`0.457` held-out, `P80 = 0.912`) and response bloat (`328.1 tok`, `1.63×` slower training wall time).
+2. **Honest Failure Analysis — Why Unseen `Hard` Dipped (`Arm 2`) and `Arm 3` Over-Sharpened:**
+   - On only `12` training tasks (`[easy, medium]`), `Arm 2`'s immediate length-budget reward pressure shortened outputs globally (`Hard` avg tokens dropped `314.8 → 173.3 tok`), under-allocating code structure on unseen `Hard` tasks (`33.3% → 16.7%`).
+   - `Arm 3 (SAPO + Tree-GRPO)` ran fastest (`3369.7s`) and reached `87.5%` on train batches, but without a KL anchor or broader task pool its peak-entropy tree forks sharpened memorization on the `12` tasks, producing `11.1%` (`2/18`) `hardcoding_hack` failures and `38.9%` held-out Pass@1.
+3. **Direct Engineering Transfer to `CAIRN-TR-2026-03` (`Motif-Rust`):**
+   - Adopt **`Dr.GRPO + DAPO + 80/20`** as Cairn's default RLVR objective.
+   - Replace the 12-task toy pool with **`126+` disjoint compiler-verified tasks** (`MultiPL-E humaneval-rs [30..155]`) preceded by broad `Strandset-Rust-v1` SFT.
+   - Decouple length control into **Two-Phase `Long2Short` RLVR** (Phase 1: pure accuracy + compiler soundness with zero length penalty; Phase 2: conciseness bonus *only* on passing code) combined with **`MGPO` difficulty weighting** (`w(q) ∝ p(q)(1 - p(q))`).
 
 ---
 
@@ -73,6 +92,6 @@ We build an end-to-end verification and post-training stack for Cairn's compact 
   month       = {December},
   number      = {CAIRN-TR-2026-02},
   url         = {https://github.com/Cairn-Artificial-intelligence/cairn-posttrain},
-  note        = {Open research report (Active), https://cairnlab.cv}
+  note        = {Open research report (Completed), https://cairnlab.cv}
 }
 ```

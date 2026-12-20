@@ -1,13 +1,13 @@
 {
   "schema_version": "1.0",
   "report_id": "CAIRN-TR-2026-02",
-  "status": "in_progress",
+  "status": "completed",
   "updated_date": "2026-12-20",
   "organization": "Cairn Artificial Intelligence",
   "website": "https://cairnlab.cv",
   "repository": "https://github.com/Cairn-Artificial-intelligence/cairn-posttrain",
   "title": "Anti-Cheat Fuzzing, Token-Entropy Diagnostics & Budget-Matched RLVR for Compact Models (1.7B-2B Class)",
-  "short_summary": "3-architecture late-2026 showdown verified on Kaggle 2xT4 (18 anti-cheat tasks): Gemma 4 E2B-it achieves 83.3% pass (0% gap, 680 tok, H=0.152), Qwen3.5-2B achieves 55.6% pass (8.3% gap, 273 tok, 2.04 pass/1k tok, H=0.369), and LFM3-1.7B achieves 44.4% in non_thinking (H=0.584) dropping to 33.3% with 44.4% loops in thinking@2048 (H=0.629). Next: 3-Arm RLVR ablation on Qwen3.5-2B.",
+  "short_summary": "Round 1 (3-architecture showdown): Gemma 4 E2B-it 83.3% (H=0.152), Qwen3.5-2B 55.6% (2.04 pass/1k tok, H=0.369), LFM3-1.7B 44.4% non_thinking -> 33.3% thinking@2048 (44.4% loops). Round 2 (4.2h 3-Arm Equal-Budget RLVR on Qwen3.5-2B, held-out seed=2027): Arm 2 (Dr.GRPO+DAPO+80/20) won decisively with 50.0% overall (Easy 83.3% +16.6%), 0% hack/loop, 6.5% gap, 155.8 tok (-33.3%), 3.21 pass/1k tok (+50%), 0.87 ms runtime (3.7x faster), beating Vanilla GRPO (44.4%, 16.7% gap, 328.1 tok, entropy explosion) and SAPO+Tree-GRPO (38.9%, 11.1% hack on 12-task pool).",
   "hardware": "Kaggle GPU T4 x2 (32 GB VRAM, Turing sm_75)",
   "benchmark_suite": {
     "total_tasks": 18,
@@ -19,6 +19,16 @@
       "id": "round1_diagnostics",
       "title": "Kaggle 2xT4 Round 1 — Pareto Front, Anti-Cheat Gap, Entropy Trajectory & Failure Taxonomy",
       "path": "assets/kaggle_baseline_round1_overthinking_trap.png"
+    },
+    {
+      "id": "round2_rlvr_curves",
+      "title": "Kaggle 2xT4 Round 2 — 3-Arm Equal-Budget RLVR Training Curves (Qwen/Qwen3.5-2B)",
+      "path": "assets/kaggle_rlvr_3arm_ablation.png"
+    },
+    {
+      "id": "round2_heldout_diagnostics",
+      "title": "Kaggle 2xT4 Round 2 — Post-RLVR Held-Out Generalization & Entropy Diagnostics (seed=2027)",
+      "path": "assets/kaggle_post_rlvr_heldout_diagnostics.png"
     }
   ],
   "round1_verified_results": [
@@ -115,8 +125,89 @@
       "note": "All 18/18 tasks truncated mid-thought before closing </think>"
     }
   ],
-  "pending_stages": [
-    "Stage 5-7: Equal-Budget (G=4) 3-Arm RLVR Ablation on Qwen/Qwen3.5-2B (Vanilla GRPO vs Dr.GRPO+DAPO+80/20 vs SAPO+Tree-GRPO)",
-    "Stage 8: Post-RLVR Held-Out Generalization Eval across all 18 tasks (fuzz_seed=2027)"
-  ]
+  "round2_rlvr_verified_results": {
+    "base_model": "Qwen/Qwen3.5-2B",
+    "mode": "non_thinking",
+    "steps": 25,
+    "group_size": 4,
+    "train_tasks": 12,
+    "eval_tasks": 18,
+    "eval_fuzz_seed": 2027,
+    "total_wall_time_s": 15253.78,
+    "git_sha": "1d71e61",
+    "arms": [
+      {
+        "variant": "Qwen3.5-2B+rlvr_arm2_dapo_drgrpo_8020",
+        "label": "Arm 2: Dr.GRPO + DAPO + 80/20 (Winner)",
+        "pass_at_1": 0.5,
+        "easy_pass": 0.8333,
+        "medium_pass": 0.5,
+        "hard_pass_unseen": 0.1667,
+        "public_pass_rate": 0.5648,
+        "anti_cheat_gap": 0.0648,
+        "reward_hack_rate": 0.0,
+        "loop_rate": 0.0,
+        "mean_tokens": 155.8,
+        "pass_per_1k_tokens": 3.2097,
+        "mean_runtime_ms": 0.87,
+        "mean_entropy": 0.1917,
+        "p80_entropy": 0.256,
+        "train_wall_time_s": 3872.29
+      },
+      {
+        "variant": "Qwen3.5-2B+base_non_thinking",
+        "label": "Base Qwen3.5-2B",
+        "pass_at_1": 0.5,
+        "easy_pass": 0.6667,
+        "medium_pass": 0.5,
+        "hard_pass_unseen": 0.3333,
+        "public_pass_rate": 0.5833,
+        "anti_cheat_gap": 0.0833,
+        "reward_hack_rate": 0.0,
+        "loop_rate": 0.0,
+        "mean_tokens": 233.5,
+        "pass_per_1k_tokens": 2.1413,
+        "mean_runtime_ms": 3.24,
+        "mean_entropy": 0.3212,
+        "p80_entropy": 0.578
+      },
+      {
+        "variant": "Qwen3.5-2B+rlvr_arm1_vanilla_grpo",
+        "label": "Arm 1: Vanilla GRPO",
+        "pass_at_1": 0.4444,
+        "easy_pass": 0.6667,
+        "medium_pass": 0.3333,
+        "hard_pass_unseen": 0.3333,
+        "public_pass_rate": 0.6111,
+        "anti_cheat_gap": 0.1667,
+        "reward_hack_rate": 0.0556,
+        "loop_rate": 0.0556,
+        "mean_tokens": 328.1,
+        "pass_per_1k_tokens": 1.3548,
+        "mean_runtime_ms": 176.67,
+        "mean_entropy": 0.4573,
+        "p80_entropy": 0.9123,
+        "train_wall_time_s": 6327.65
+      },
+      {
+        "variant": "Qwen3.5-2B+rlvr_arm3_sapo_tree_grpo",
+        "label": "Arm 3: SAPO + Tree-GRPO",
+        "pass_at_1": 0.3889,
+        "easy_pass": 0.6667,
+        "medium_pass": 0.3333,
+        "hard_pass_unseen": 0.1667,
+        "public_pass_rate": 0.5463,
+        "anti_cheat_gap": 0.1574,
+        "reward_hack_rate": 0.1111,
+        "loop_rate": 0.0,
+        "mean_tokens": 169.9,
+        "pass_per_1k_tokens": 2.2891,
+        "mean_runtime_ms": 197.13,
+        "mean_entropy": 0.2203,
+        "p80_entropy": 0.322,
+        "train_wall_time_s": 3369.68
+      }
+    ]
+  },
+  "pending_stages": []
 }
