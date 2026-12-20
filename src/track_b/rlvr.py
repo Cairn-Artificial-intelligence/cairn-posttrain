@@ -713,6 +713,9 @@ class RLVRTrainer:
         last_gate = 0.0
         last_gnorm = 0.0
 
+        use_amp = self.device.type == "cuda" and (self.cfg.fp16 or self.cfg.bf16)
+        amp_dtype = torch.bfloat16 if self.cfg.bf16 else torch.float16
+
         for _ in range(max(1, self.cfg.ppo_epochs)):
             self.optimizer.zero_grad(set_to_none=True)
             acc_loss = 0.0
@@ -721,16 +724,23 @@ class RLVRTrainer:
                 end = min(b, start + mb)
                 sub_ids = full_ids[start:end].to(self.device)
                 sub_attn = attn_mask[start:end].to(self.device)
-                out = self.model(input_ids=sub_ids, attention_mask=sub_attn)
+                if use_amp:
+                    with torch.amp.autocast("cuda", dtype=amp_dtype):
+                        out = self.model(input_ids=sub_ids, attention_mask=sub_attn)
+                else:
+                    out = self.model(input_ids=sub_ids, attention_mask=sub_attn)
                 logits = out.logits if hasattr(out, "logits") else out
-                sub_lp, _ = extract_response_logprobs(logits, sub_ids, p_lens[start:end], r_lens[start:end])
+                out_dev = logits.device
+                sub_lp, _ = extract_response_logprobs(
+                    logits, sub_ids.to(out_dev), p_lens[start:end], r_lens[start:end]
+                )
 
                 t_sub = sub_lp.size(1)
                 loss, m = compute_rlvr_policy_loss(
                     sub_lp,
-                    old_lp[start:end, :t_sub].to(self.device),
-                    adv[start:end, :t_sub].to(self.device),
-                    active_mask[start:end, :t_sub].to(self.device),
+                    old_lp[start:end, :t_sub].to(out_dev),
+                    adv[start:end, :t_sub].to(out_dev),
+                    active_mask[start:end, :t_sub].to(out_dev),
                     algo=self.cfg.algo,
                     token_level_loss=self.cfg.token_level_loss,
                     clip_low=self.cfg.clip_low,
@@ -797,7 +807,12 @@ def run_rlvr_training(cfg: RLVRConfig) -> list[dict[str, Any]]:
             device_map="auto",
         )
         if cfg.gradient_checkpointing and hasattr(model, "gradient_checkpointing_enable"):
-            model.gradient_checkpointing_enable()
+            try:
+                model.gradient_checkpointing_enable(gradient_checkpointing_kwargs={"use_reentrant": False})
+            except TypeError:
+                model.gradient_checkpointing_enable()
+            if hasattr(model, "enable_input_require_grads"):
+                model.enable_input_require_grads()
             if hasattr(model, "config"):
                 model.config.use_cache = False
         if cfg.lora.enabled:
@@ -817,6 +832,10 @@ def run_rlvr_training(cfg: RLVRConfig) -> list[dict[str, Any]]:
                 target_modules=targets,
             )
             model = get_peft_model(model, peft_cfg)
+            # Keep trainable LoRA weights in FP32 to prevent FP16 underflow on T4 GPUs
+            for p in model.parameters():
+                if p.requires_grad and p.dtype != torch.float32:
+                    p.data = p.data.float()
         trainer = RLVRTrainer(model, tokenizer, cfg, tasks)
 
     history: list[dict[str, Any]] = []
